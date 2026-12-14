@@ -22,14 +22,22 @@ def H1 : Prop :=
       if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
         (p-1).factorization r else 0
 
-/-- The two reduced abundancy ratios determine both directions of transfer. -/
+/-- Exact transfers, size by support, and a deficit bound for recursive coprime splits.
+The final block is prime exactly when the current deficit divides the divisor sum. -/
 def H2 : Prop :=
-  ∀ a b : ℕ, 1 < a → 1 < b → a.Coprime b → Odd (a*b) → Nat.Perfect (a*b) →
+  (∀ a b : ℕ, 1 < a → 1 < b → a.Coprime b → Odd (a*b) → Nat.Perfect (a*b) →
     Odd (sigma 1 a) →
     let A := Nat.gcd (sigma 1 a) b
     let B := Nat.gcd (sigma 1 b) a
     1 < B ∧ B + 2 ≤ A ∧ A < 2 * B ∧
-      sigma 1 a * B = a * A ∧ sigma 1 b * A = 2 * b * B
+      sigma 1 a * B = a * A ∧ sigma 1 b * A = 2 * b * B) ∧
+  (∀ n : ℕ, Odd n → Nat.Perfect n → n ≤ (8*(n.primeFactors.card+1))^(2^(2*n.primeFactors.card))) ∧
+  (∀ a b : ℕ, 1 < a → a.Coprime b → Odd (a*b) → Nat.Perfect (a*b) →
+    let K : ℕ := (8*(b.primeFactors.card+1))^(2^(2*b.primeFactors.card))
+    1 < 2*(K:ℚ)*(∑ p ∈ a.primeFactors, 1/(p:ℚ)) ∧
+    (1 < b → ((2*b - sigma 1 b) ∣ sigma 1 b ↔ a.Prime)) ∧
+    ∀ u v : ℕ, b = u*v → u.Coprime v →
+      b + K * (sigma 1 u * (sigma 1 v - v)) ≤ K * (v * (2*u - sigma 1 u)))
 
 /-- Uniform decay of the squared component costs and the normalized deficit. -/
 def H3 : Prop :=
@@ -53,6 +61,13 @@ def H4 : Prop :=
         let d := orderOf (p : ZMod r)
         if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
           (p-1).factorization r else 0) →
+    n ≤ (8*(n.primeFactors.card+1))^(2^(2*n.primeFactors.card)) →
+    (∀ a b : ℕ, n = a*b → 1 < a → a.Coprime b →
+    let K : ℕ := (8*(b.primeFactors.card+1))^(2^(2*b.primeFactors.card))
+    1 < 2*(K:ℚ)*(∑ p ∈ a.primeFactors, 1/(p:ℚ)) ∧
+    (1 < b → ((2*b - sigma 1 b) ∣ sigma 1 b ↔ a.Prime)) ∧
+    ∀ u v : ℕ, b = u*v → u.Coprime v →
+      b + K * (sigma 1 u * (sigma 1 v - v)) ≤ K * (v * (2*u - sigma 1 u))) →
     (∀ a b P : ℕ, n = a*b → 1 < a → 0 < b → a.Coprime b →
       3 ≤ P → (∀ p ∈ a.primeFactors, P ≤ p) →
       let A := Nat.gcd (sigma 1 a) b
@@ -91,7 +106,11 @@ theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_
     rw [hs]
     have := Nat.odd_iff.mp ho
     omega
-  apply exclude n gt ho h4 (balance n hn)
+  obtain ⟨cut, size, recurse⟩ := cut
+  apply exclude n gt ho h4 (balance n hn) (size n ho hn)
+  · intro a b hab ha hc
+    subst n
+    exact recurse a b ha hc ho hn
   intro a b P hab ha hb hc hP hmin A B gap
   subst n
   have ab := hs
