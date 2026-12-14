@@ -20,14 +20,27 @@ private theorem positive_excess {a : ℕ} (ha : 1 < a) : a < sigma 1 a := by
   have hp := single_le_sum (f := fun d : ℕ => d) (fun d _ => Nat.zero_le d) h1
   omega
 
-/-- An exact balance at every odd prime, by lifting the exponent. -/
+/-- Exact order balances and joint restrictions on large contributions.
+For ordinary rows of length L, large means strictly exceeding p^((L-1)/2).
+The product test uses a common power. The count uses each full valuation. -/
 def H1 : Prop :=
-  ∀ n : ℕ, n.Perfect → ∀ r : ℕ, r.Prime → Odd r →
+  (∀ n : ℕ, n.Perfect → ∀ r : ℕ, r.Prime → Odd r →
     n.factorization r = ∑ p ∈ n.primeFactors,
       let L := n.factorization p + 1
       let d := orderOf (p : ZMod r)
       if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
-        (p-1).factorization r else 0
+        (p-1).factorization r else 0) ∧
+  ∀ n : ℕ, n.Perfect → Odd n →
+    (let L := fun p : ℕ => n.factorization p + 1
+     let G := fun p : ℕ => ∑ i ∈ range (L p), p^i
+     ∀ r : ℕ, r.Prime → Odd r → ∀ T : Finset ℕ, T ⊆ n.primeFactors →
+       (∀ p ∈ T, Odd (L p)) →
+       (∀ b : ℕ, 0 < b → (∀ p ∈ T, r^b ∣ G p) → (∀ p ∈ T, p^(L p/2) < r^b) →
+         (∏ p ∈ T, L p) ∣ (if 3 ∣ n then 3 else 1) * ((r-1)/2)) ∧
+       (∀ d : ℕ, 3 ≤ d → (∀ p ∈ T, d ∣ L p) →
+         (d = 3 → (¬3 ∣ n) ∨ ∀ p ∈ T, 3 < L p) →
+         (∀ p ∈ T, p^(L p/2) < r^((G p).factorization r)) →
+         T.card * (T.card+1) ≤ 2 * n.factorization r))
 
 /-- Exact transfers, size by support, and a deficit bound for recursive coprime splits.
 For each prime, discard the largest contribution to its exponent. The remaining
@@ -74,41 +87,42 @@ A deficit bounded below by a positive constant forces more than any
 fixed multiple of the cutoff in distinct primes for large cutoffs. -/
 def H4 : Prop :=
   ∀ n : ℕ, 1 < n → Odd n → ¬ 4 ∣ sigma 1 n →
-    (∀ r : ℕ, r.Prime → Odd r →
-      n.factorization r = ∑ p ∈ n.primeFactors,
-        let L := n.factorization p + 1
-        let d := orderOf (p : ZMod r)
-        if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
-          (p-1).factorization r else 0) →
-    (let e := fun p r : ℕ => (sigma 1 (p ^ n.factorization p)).factorization r
-    ∃ f : ℕ → ℕ, (∀ r ∈ n.primeFactors, f r ∈ n.primeFactors) ∧
-      (∀ r ∈ n.primeFactors, ∀ p ∈ n.primeFactors, e p r ≤ e (f r) r) ∧
-      let F := ∑ r ∈ n.primeFactors, ((n.factorization r : ℝ) - e (f r) r) * Real.log r
-      (∀ a b : ℕ, a.Coprime b → a*b = n →
-        Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)) ≤ F) ∧
-      ∃ a b : ℕ, a.Coprime b ∧ a*b = n ∧
-        F ≤ 4 * Real.log (Nat.gcd (sigma 1 a) (sigma 1 b))) →
-    n ≤ (8*(n.primeFactors.card+1))^(2^(2*n.primeFactors.card)) →
-    (∀ a b : ℕ, n = a*b → 1 < a → a.Coprime b →
-    let K : ℕ := (8*(b.primeFactors.card+1))^(2^(2*b.primeFactors.card))
-    1 < 2*(K:ℚ)*(∑ p ∈ a.primeFactors, 1/(p:ℚ)) ∧
-    (1 < b → ((2*b - sigma 1 b) ∣ sigma 1 b ↔ a.Prime)) ∧
-    ∀ u v : ℕ, b = u*v → u.Coprime v →
-      b + K * (sigma 1 u * (sigma 1 v - v)) ≤ K * (v * (2*u - sigma 1 u))) →
-    (∀ a b P : ℕ, n = a*b → 1 < a → 0 < b → a.Coprime b →
-      3 ≤ P → (∀ p ∈ a.primeFactors, P ≤ p) →
-      let A := Nat.gcd (sigma 1 a) b
-      let B := Nat.gcd (sigma 1 b) a
-      let gap := 1 - (sigma 1 b : ℚ) / (2 * (b : ℚ))
-      0 < gap ∧ gap * P < a.primeFactors.card ∧
-      gap^2 ≤ (a.primeFactors.card : ℚ) / ((P : ℚ)-1) ∧
-      (∑ p ∈ a.primeFactors,
-        ((sigma 1 (p^a.factorization p) : ℚ) / (p : ℚ)^a.factorization p - 1)^2)
-        ≤ 1/((P : ℚ)-2) ∧
-      (∀ T : ℕ, P ≤ T → gap < (((range T).filter Nat.Prime).card : ℚ) / P +
-        (a.primeFactors.card : ℚ) / T) ∧
-      (1 < b → Odd (sigma 1 a) → 1 < B ∧ B+2 ≤ A ∧ A < 2*B ∧
-        (A-B) * P < A * a.primeFactors.card)) → False
+  let S := n.primeFactors
+  let v := n.factorization
+  let L := fun p => v p+1
+  let G := fun p => ∑ i ∈ range (L p), p^i
+  let σ := sigma 1
+  let K := fun a : ℕ => (8*(a.primeFactors.card+1) : ℕ)^(2^(2*a.primeFactors.card))
+  (∀ r : ℕ, r.Prime → Odd r →
+    v r = ∑ p ∈ S, let d := orderOf (p : ZMod r);
+      if d ∣ L p then (p^d-1).factorization r + (L p/d).factorization r -
+        (p-1).factorization r else 0) →
+  (∀ r : ℕ, r.Prime → Odd r → ∀ T ⊆ S, (∀ p ∈ T, Odd (L p)) →
+    (∀ b : ℕ, 0 < b → (∀ p ∈ T, r^b ∣ G p) → (∀ p ∈ T, p^(L p/2) < r^b) →
+      (∏ p ∈ T, L p) ∣ (if 3 ∣ n then 3 else 1)*((r-1)/2)) ∧
+    (∀ d : ℕ, 3 ≤ d → (∀ p ∈ T, d ∣ L p) → (d=3 → (¬3 ∣ n) ∨ ∀ p ∈ T, 3 < L p) →
+      (∀ p ∈ T, p^(L p/2) < r^((G p).factorization r)) → T.card*(T.card+1) ≤ 2*v r)) →
+  (let e := fun p r => (σ (p^v p)).factorization r
+   let g := fun a b => Real.log (Nat.gcd (σ a) (σ b))
+   ∃ f : ℕ → ℕ, (∀ r ∈ S, f r ∈ S) ∧ (∀ r ∈ S, ∀ p ∈ S, e p r ≤ e (f r) r) ∧
+     let F := ∑ r ∈ S, ((v r : ℝ)-e (f r) r)*Real.log r
+     (∀ a b : ℕ, a.Coprime b → a*b=n → g a b ≤ F) ∧
+     ∃ a b : ℕ, a.Coprime b ∧ a*b=n ∧ F ≤ 4*g a b) →
+  n ≤ K n →
+  (∀ a b : ℕ, n=a*b → 1<a → a.Coprime b →
+    1 < 2*(K b:ℚ)*(∑ p ∈ a.primeFactors, 1/(p:ℚ)) ∧
+    (1<b → ((2*b-σ b) ∣ σ b ↔ a.Prime)) ∧
+    ∀ u v : ℕ, b=u*v → u.Coprime v →
+      b+K b*(σ u*(σ v-v)) ≤ K b*(v*(2*u-σ u))) →
+  (∀ a b P : ℕ, n=a*b → 1<a → 0<b → a.Coprime b → 3≤P → (∀ p ∈ a.primeFactors, P≤p) →
+    let A := Nat.gcd (σ a) b
+    let B := Nat.gcd (σ b) a
+    let D := 1-(σ b:ℚ)/(2*b)
+    let k := a.primeFactors.card
+    0<D ∧ D*P<k ∧ D^2≤(k:ℚ)/(P-1:ℚ) ∧
+    (∑ p ∈ a.primeFactors, ((σ (p^a.factorization p):ℚ)/(p:ℚ)^a.factorization p-1)^2) ≤ 1/(P-2:ℚ) ∧
+    (∀ T : ℕ, P≤T → D < (((range T).filter Nat.Prime).card:ℚ)/P+(k:ℚ)/T) ∧
+    (1<b → Odd (σ a) → 1<B ∧ B+2≤A ∧ A<2*B ∧ (A-B)*P<A*k)) → False
 
 theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_number_conjecture := by
   intro balance cut tail exclude n hn
@@ -128,11 +142,11 @@ theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_
     have := Nat.odd_iff.mp ho
     omega
   obtain ⟨shared, cut, size, recurse⟩ := cut
-  apply exclude n gt ho h4 (balance n hn) (shared n hn ho) (size n ho hn)
+  apply exclude n gt ho h4 (balance.1 n hn) (balance.2 n hn ho) (shared n hn ho) (size n ho hn)
   · intro a b hab ha hc
     subst n
     exact recurse a b ha hc ho hn
-  intro a b P hab ha hb hc hP hmin A B gap
+  intro a b P hab ha hb hc hP hmin A B gap k
   subst n
   have ab := hs
   rw [isMultiplicative_sigma.map_mul_of_coprime hc] at ab
