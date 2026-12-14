@@ -48,7 +48,16 @@ def H2 : Prop :=
     ¬(13 ∣ n ∧ 17 ∣ n ∧ 19 ∣ n) →
     n.factorization 3 = 4 → q = 5 → n.factorization 5 = 1 → 11 ∣ n →
     Even (n.factorization 11) → 4 ≤ n.factorization 11 →
-    ¬ 3 ∣ n.factorization 11 + 1 → False
+    ¬ 3 ∣ n.factorization 11 + 1 →
+    (let T := n.primeFactors \ {3, 5, 11}
+     let V := ∏ p ∈ T, ∑ i ∈ range (n.factorization p + 1), p ^ i
+     (∀ p ∈ T, 70 < p) ∧ (27 * 11^(n.factorization 11 - 2)) ∣ V ∧
+     (¬ 7 ∣ n.factorization 11 + 1) ∧ (¬ 25 ∣ n.factorization 11 + 1) ∧
+     (n.factorization 11 = 4 ∨ 10 ≤ n.factorization 11) ∧
+     (n.factorization 11 = 4 →
+       3221 ∣ n ∧ 3221 * V = 3267 * ∏ p ∈ T, p ^ n.factorization p ∧
+       (¬ 5 ∣ n.factorization 3221 + 1) ∧ (¬ 7 ∣ n.factorization 3221 + 1) ∧
+       (¬ 23 ∣ n.factorization 3221 + 1) ∧ (¬ 29 ∣ n.factorization 3221 + 1))) → False
 
 def H3 : Prop :=
   ∀ n q : ℕ, Nat.Perfect n → Odd n → 3 ∣ n → 5 ∣ n →
@@ -62,8 +71,24 @@ def H3 : Prop :=
     (11 ∣ n → ¬13 ∣ n ∧ ¬17 ∣ n ∧ ¬19 ∣ n) →
     ¬(13 ∣ n ∧ 17 ∣ n ∧ 19 ∣ n) → 6 ≤ n.factorization 3 → False
 
-theorem main : H1 → H2 → H3 → OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R2_H2_R2_H3_R1_H2_R1.H2 := by
-  intro closed low high n q hn ho h3 h5 hq hq4 heq regular even3 ge3 h7 nd3 hex hex'
+/-- The remaining primes exceed 70 and jointly supply three missing powers
+of 3 and all but two powers of 11. At exponent four at 11 they also satisfy
+an exact cofactor equation and four exclusions at the forced prime 3221. -/
+def H4 : Prop :=
+  ∀ n : ℕ, n.Perfect → n.factorization 3 = 4 → n.factorization 5 = 1 →
+    Even (n.factorization 11) → 4 ≤ n.factorization 11 → ¬ 7 ∣ n →
+    (let T := n.primeFactors \ {3, 5, 11}
+     let V := ∏ p ∈ T, ∑ i ∈ range (n.factorization p + 1), p ^ i
+     (∀ p ∈ T, 70 < p) ∧ (27 * 11^(n.factorization 11 - 2)) ∣ V ∧
+     (¬ 7 ∣ n.factorization 11 + 1) ∧ (¬ 25 ∣ n.factorization 11 + 1) ∧
+     (n.factorization 11 = 4 ∨ 10 ≤ n.factorization 11) ∧
+     (n.factorization 11 = 4 →
+       3221 ∣ n ∧ 3221 * V = 3267 * ∏ p ∈ T, p ^ n.factorization p ∧
+       (¬ 5 ∣ n.factorization 3221 + 1) ∧ (¬ 7 ∣ n.factorization 3221 + 1) ∧
+       (¬ 23 ∣ n.factorization 3221 + 1) ∧ (¬ 29 ∣ n.factorization 3221 + 1)))
+
+theorem main : H1 → H2 → H3 → H4 → OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R2_H2_R2_H3_R1_H2_R1.H2 := by
+  intro closed low high refineFour n q hn ho h3 h5 hq hq4 heq regular even3 ge3 h7 nd3 hex hex'
   by_cases e3 : n.factorization 3 = 4
   · have no7 : ¬ 7 ∣ n := fun h =>
       (h7 7 ((by decide : Nat.Prime 7).mem_primeFactors h hn.2.ne')).1 rfl
@@ -87,7 +112,7 @@ theorem main : H1 → H2 → H3 → OMA.R_PerfectNumbers_odd_perfect_number_conj
       have h := Nat.even_iff.mp he11
       omega
     exact low n q hn ho h3 h5 hq hq4 heq regular even3 ge3 h7 nd3 hex hex'
-      e3 q5 e5 h11 he11 ge11 nd11
+      e3 q5 e5 h11 he11 ge11 nd11 (refineFour n hn e3 e5 he11 ge11 no7)
   · have ge6 : 6 ≤ n.factorization 3 := by
       have h := Nat.even_iff.mp even3
       omega
