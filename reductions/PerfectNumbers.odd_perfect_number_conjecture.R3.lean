@@ -1,0 +1,129 @@
+import FormalConjectures.Wikipedia.PerfectNumbers
+import Mathlib.NumberTheory.Multiplicity
+import Mathlib.FieldTheory.Finite.Basic
+
+/-!
+Global necessary conditions for odd perfect numbers.
+The order equations count every incoming valuation, including valuations at
+primes outside the support. Each coprime split has an integer constraint on
+the transfer in both directions. The tail estimates hold uniformly in the
+exponents and number of primes. The last hypothesis is the open exclusion.
+Credit: @poprip.
+-/
+namespace OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R3
+open ArithmeticFunction Finset
+
+/-- An exact balance at every odd prime, by lifting the exponent. -/
+def H1 : Prop :=
+  ∀ n : ℕ, n.Perfect → ∀ r : ℕ, r.Prime → Odd r →
+    n.factorization r = ∑ p ∈ n.primeFactors,
+      let L := n.factorization p + 1
+      let d := orderOf (p : ZMod r)
+      if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
+        (p-1).factorization r else 0
+
+/-- The two reduced abundancy ratios determine both directions of transfer. -/
+def H2 : Prop :=
+  ∀ a b : ℕ, 1 < a → 1 < b → a.Coprime b → Odd (a*b) → Nat.Perfect (a*b) →
+    Odd (sigma 1 a) →
+    let A := Nat.gcd (sigma 1 a) b
+    let B := Nat.gcd (sigma 1 b) a
+    1 < B ∧ B + 2 ≤ A ∧ A < 2 * B ∧
+      sigma 1 a * B = a * A ∧ sigma 1 b * A = 2 * b * B
+
+/-- Uniform decay of the squared component costs and the normalized deficit. -/
+def H3 : Prop :=
+  ∀ a P : ℕ, 1 < a → 3 ≤ P → (∀ p ∈ a.primeFactors, P ≤ p) →
+    (∑ p ∈ a.primeFactors,
+      ((sigma 1 (p^a.factorization p) : ℚ) / (p : ℚ)^a.factorization p - 1)^2) ≤
+        1/((P : ℚ)-2) ∧
+    (1 - (a : ℚ) / (sigma 1 a : ℚ))^2 ≤ (a.primeFactors.card : ℚ) / ((P : ℚ)-1) ∧
+    (1 - (a : ℚ) / (sigma 1 a : ℚ)) * (P : ℚ) < (a.primeFactors.card : ℚ) ∧
+    ∀ T : ℕ, P ≤ T → 1 - (a : ℚ) / (sigma 1 a : ℚ) <
+      (((range T).filter Nat.Prime).card : ℚ) / P + (a.primeFactors.card : ℚ) / T
+
+/-- Rule out odd supports with all order balances and all cut constraints.
+A deficit bounded below by a positive constant forces more than any
+fixed multiple of the cutoff in distinct primes for large cutoffs. -/
+def H4 : Prop :=
+  ∀ n : ℕ, 1 < n → Odd n → ¬ 4 ∣ sigma 1 n →
+    (∀ r : ℕ, r.Prime → Odd r →
+      n.factorization r = ∑ p ∈ n.primeFactors,
+        let L := n.factorization p + 1
+        let d := orderOf (p : ZMod r)
+        if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
+          (p-1).factorization r else 0) →
+    (∀ a b P : ℕ, n = a*b → 1 < a → 0 < b → a.Coprime b →
+      3 ≤ P → (∀ p ∈ a.primeFactors, P ≤ p) →
+      let A := Nat.gcd (sigma 1 a) b
+      let B := Nat.gcd (sigma 1 b) a
+      let gap := 1 - (sigma 1 b : ℚ) / (2 * (b : ℚ))
+      0 < gap ∧ gap * P < a.primeFactors.card ∧
+      gap^2 ≤ (a.primeFactors.card : ℚ) / ((P : ℚ)-1) ∧
+      (∑ p ∈ a.primeFactors,
+        ((sigma 1 (p^a.factorization p) : ℚ) / (p : ℚ)^a.factorization p - 1)^2)
+        ≤ 1/((P : ℚ)-2) ∧
+      (∀ T : ℕ, P ≤ T → gap < (((range T).filter Nat.Prime).card : ℚ) / P +
+        (a.primeFactors.card : ℚ) / T) ∧
+      (1 < b → Odd (sigma 1 a) → 1 < B ∧ B+2 ≤ A ∧ A < 2*B ∧
+        (A-B) * P < A * a.primeFactors.card)) → False
+
+private theorem positive_excess {a : ℕ} (ha : 1 < a) : a < sigma 1 a := by
+  rw [sigma_one_apply, Nat.sum_divisors_eq_sum_properDivisors_add_self]
+  have h1 : 1 ∈ a.properDivisors := Nat.one_mem_properDivisors_iff_one_lt.mpr ha
+  have hp := single_le_sum (f := fun d : ℕ => d) (fun d _ => Nat.zero_le d) h1
+  omega
+
+theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_number_conjecture := by
+  intro balance cut tail exclude n hn
+  by_contra heven
+  have ho := Nat.not_even_iff_odd.mp heven
+  have hs : sigma 1 n = 2*n := by
+    rw [sigma_one_apply]
+    exact (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn
+  have gt : 1 < n := by
+    have := hn.2
+    by_contra h
+    have h1 : n = 1 := by omega
+    rw [h1] at hs
+    norm_num at hs
+  have h4 : ¬ 4 ∣ sigma 1 n := by
+    rw [hs]
+    have := Nat.odd_iff.mp ho
+    omega
+  apply exclude n gt ho h4 (balance n hn)
+  intro a b P hab ha hb hc hP hmin A B gap
+  subst n
+  have ab := hs
+  rw [isMultiplicative_sigma.map_mul_of_coprime hc] at ab
+  have sa := positive_excess ha
+  have apos : 0 < (a : ℚ) := by exact_mod_cast (show 0 < a by omega)
+  have bpos : 0 < (b : ℚ) := by exact_mod_cast (show 0 < b by omega)
+  have hsa : (a : ℚ) < (sigma 1 a : ℚ) := by exact_mod_cast sa
+  have spos := apos.trans hsa
+  have hgap : gap = 1 - (a : ℚ)/(sigma 1 a : ℚ) := by
+    have abQ : (sigma 1 a : ℚ) * (sigma 1 b : ℚ) = 2*((a : ℚ)*b) := by exact_mod_cast ab
+    dsimp only [gap]
+    congr 1
+    rw [div_eq_div_iff (by positivity) spos.ne']
+    linarith
+  obtain ⟨energy, square, linear, splitBound⟩ := tail a P ha hP hmin
+  rw [hgap]
+  refine ⟨sub_pos.mpr ((div_lt_one spos).mpr hsa), linear, square, energy, splitBound, ?_⟩
+  intro hbig odd
+  obtain ⟨blo, dist, ahi, pair, _⟩ := cut a b ha hbig hc ho hn odd
+  change B + 2 ≤ A at dist
+  change sigma 1 a * B = a * A at pair
+  have pa : 0 < (A : ℚ) := by exact_mod_cast (show 0 < A by omega)
+  have rep : (a : ℚ) / (sigma 1 a : ℚ) = (B : ℚ) / A := by
+    rw [div_eq_div_iff spos.ne' pa.ne', mul_comm (B : ℚ)]
+    exact_mod_cast pair.symm
+  rw [rep] at linear
+  have gapBound : ((A : ℚ) - B) * P < A * (a.primeFactors.card : ℚ) := by
+    field_simp at linear
+    linarith
+  refine ⟨blo, dist, ahi, ?_⟩
+  rw [← Nat.cast_sub (show B ≤ A by omega)] at gapBound
+  exact_mod_cast gapBound
+
+end OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R3
