@@ -5,6 +5,9 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Finset.Max
 
 namespace OMA.OddCut
 open ArithmeticFunction Finset
@@ -599,9 +602,346 @@ theorem recurse {a b : ℕ} (ho : Odd (a*b)) (hn : Nat.Perfect (a*b))
 
 end OMA.OddLimit
 
+noncomputable section
+namespace OMA.OddBalance
+open Finset ArithmeticFunction
+
+def entry (n p r : ℕ) := (sigma 1 (p ^ n.factorization p)).factorization r
+
+
+theorem totals {n : ℕ} (hn : n.Perfect) (r : ℕ) :
+    ∑ p ∈ n.primeFactors, entry n p r = (2*n).factorization r := by
+  let S := n.primeFactors
+  let f (p : ℕ) := p^n.factorization p
+  let g (p : ℕ) := sigma 1 (f p)
+  have pair : (S : Set ℕ).Pairwise (Function.onFun Nat.Coprime f) := by
+    intro p hp l hl ne
+    have cop := (Nat.coprime_primes (Nat.prime_of_mem_primeFactors hp)
+      (Nat.prime_of_mem_primeFactors hl)).mpr ne
+    exact (cop.pow_left _).pow_right _
+  have nz (i : ℕ) (hi : i ∈ S) : g i ≠ 0 :=
+    (sigma_pos 1 _ (pow_ne_zero _ (Nat.prime_of_mem_primeFactors hi).ne_zero)).ne'
+  have eq : ∏ p ∈ S, f p = n := (Nat.prod_primeFactors_pow_factorization hn.2.ne').symm
+  have prodEq : ∏ p ∈ S, g p = 2*n := by
+    unfold g
+    rw [← isMultiplicative_sigma.map_prod f S pair, eq, sigma_one_apply]
+    exact (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn
+  change ∑ p ∈ S, (g p).factorization r = _
+  rw [← Finsupp.finsetSum_apply, ← Nat.factorization_prod nz, prodEq]
+
+theorem column {n : ℕ} (hn : n.Perfect) (ho : Odd n) {r : ℕ} (hr : r ∈ n.primeFactors) :
+    ∑ p ∈ n.primeFactors, entry n p r = n.factorization r := by
+  have h2 : ¬ r ∣ 2 := by
+    intro h
+    have er := (Nat.prime_dvd_prime_iff_eq (Nat.prime_of_mem_primeFactors hr) Nat.prime_two).mp h
+    exact ho.not_two_dvd_nat (er ▸ Nat.dvd_of_mem_primeFactors hr)
+  rw [totals hn, Nat.factorization_mul (by decide : 2 ≠ 0) hn.2.ne', Finsupp.add_apply,
+      Nat.factorization_eq_zero_of_not_dvd h2, zero_add]
+
+
+variable {ι : Type} [DecidableEq ι]
+
+def diff (S X : Finset ι) (f : ι → ℝ) : ℝ := 2 * ∑ i ∈ X, f i - ∑ i ∈ S, f i
+
+/-- All assignments of prime powers to two sides, without independence assumptions
+on the columns. -/
+theorem moment (S : Finset ι) (f : ι → ℝ) :
+    ∑ X ∈ S.powerset, (diff S X f)^2 =
+      (S.powerset.card : ℝ) * ∑ i ∈ S, (f i)^2 := by
+  induction S using Finset.induction_on with
+  | empty => simp [diff]
+  | @insert a S ha ih =>
+    have miss (X) (h : X ∈ S.powerset) : a ∉ X := fun z => ha (mem_powerset.mp h z)
+    have dis : Disjoint S.powerset (S.powerset.image (insert a)) := by
+      apply disjoint_left.mpr
+      intro X hx h
+      obtain ⟨Y,hy,rfl⟩ := mem_image.mp h
+      exact miss _ hx (mem_insert_self _ _)
+    have inj : Set.InjOn (insert a) (S.powerset : Set (Finset ι)) := by
+      intro X hx Y hy e
+      simpa only [erase_insert (miss X hx), erase_insert (miss Y hy)] using
+        congrArg (fun Z : Finset ι => Z.erase a) e
+    rw [powerset_insert, card_union_of_disjoint dis, card_image_of_injOn inj,
+      sum_union dis, sum_image inj, ← sum_add_distrib, sum_insert ha]
+    have pair (X : Finset ι) (hx : X ∈ S.powerset) :
+        (diff (insert a S) X f)^2 + (diff (insert a S) (insert a X) f)^2 =
+        2 * (diff S X f)^2 + 2 * (f a)^2 := by
+      unfold diff
+      rw [sum_insert ha, sum_insert (miss X hx)]
+      ring
+    rw [sum_congr rfl pair, sum_add_distrib, ← mul_sum, ih, sum_const, nsmul_eq_mul]
+    push_cast
+    ring
+
+variable {ρ : Type}
+theorem energy (S : Finset ι) (R : Finset ρ) (f : ρ → ι → ℝ) (w : ρ → ℝ) :
+    ∃ X ⊆ S, ∑ r ∈ R, w r * (diff S X (f r))^2 ≤
+      ∑ r ∈ R, w r * ∑ i ∈ S, (f r i)^2 := by
+  let V (X : Finset ι) := ∑ r ∈ R, w r * (diff S X (f r))^2
+  let Q := ∑ r ∈ R, w r * ∑ i ∈ S, (f r i)^2
+  have avg : ∑ X ∈ S.powerset, V X = ∑ _ ∈ S.powerset, Q := by
+    unfold V Q
+    rw [sum_comm, sum_const, nsmul_eq_mul, mul_sum]
+    apply sum_congr rfl
+    intro r _
+    rw [← mul_sum, moment]
+    ring
+  have ne : S.powerset.Nonempty := ⟨∅,mem_powerset.mpr (empty_subset _)⟩
+  obtain ⟨X,hx,best⟩ := exists_min_image S.powerset V ne
+  refine ⟨X,mem_powerset.mp hx,?_⟩
+  change V X ≤ Q
+  by_contra! h
+  exact avg.symm.not_lt (sum_lt_sum_of_nonempty ne fun Y hy => h.trans_le (best Y hy))
+
+def weight (n r : ℕ) : ℝ := Real.log r / n.factorization r
+def concentration (n : ℕ) : ℝ := ∑ r ∈ n.primeFactors, weight n r *
+    ∑ p ∈ n.primeFactors, (entry n p r : ℝ)^2
+
+lemma logFactor (n : ℕ) (nz : n ≠ 0) : Real.log n =
+    ∑ r ∈ n.primeFactors, (n.factorization r : ℝ) * Real.log r := by
+  conv_lhs => rw [Nat.prod_primeFactors_pow_factorization nz]
+  rw [Nat.cast_prod, Real.log_prod (fun p hp => by
+    exact_mod_cast (pow_ne_zero _ (Nat.prime_of_mem_primeFactors hp).ne_zero))]
+  simp only [Nat.cast_pow, Real.log_pow]
+
+
+lemma gcd_sq {n a b : ℕ} (hn : n.Perfect) (ho : Odd n) (cop : a.Coprime b)
+    (ab : a*b = n) : Nat.gcd (sigma 1 a) (sigma 1 b) ^ 2 ∣ n := by
+  let G := Nat.gcd (sigma 1 a) (sigma 1 b)
+  have h : G ^ 2 ∣ 2*n := by
+    rw [sq, ← (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn, ← sigma_one_apply,
+      ← ab, isMultiplicative_sigma.map_mul_of_coprime cop]
+    exact Nat.mul_dvd_mul (Nat.gcd_dvd_left _ _) (Nat.gcd_dvd_right _ _)
+  have odd : Odd G := by
+    by_contra ng
+    have d : 2 ∣ G := even_iff_two_dvd.mp (by rw [Nat.even_iff]; rw [Nat.odd_iff] at ng; omega)
+    rw [sq] at h
+    have h4 := (Nat.mul_dvd_mul d d).trans h
+    exact ho.not_two_dvd_nat (Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) h4)
+  exact (Nat.coprime_two_right.mpr (show Odd (G^2) from odd.pow)).dvd_of_dvd_mul_left h
+
+lemma logFactorOn {n m : ℕ} (nz : n ≠ 0) (dv : m ∣ n) :
+    Real.log m = ∑ r ∈ n.primeFactors, (m.factorization r : ℝ) * Real.log r := by
+  have mz : m ≠ 0 := by intro h; rw [h,zero_dvd_iff] at dv; exact nz dv
+  rw [logFactor m mz]
+  apply sum_subset (Nat.primeFactors_mono dv nz)
+  intro r hr hm
+  have nd : ¬r ∣ m := fun d => hm (Nat.mem_primeFactors.mpr
+    ⟨Nat.prime_of_mem_primeFactors hr,d,mz⟩)
+  simp [Nat.factorization_eq_zero_of_not_dvd nd]
+
+lemma gap {n m : ℕ} (nz : n ≠ 0) (dv : m ∣ n) :
+    (Real.log n - 2*Real.log m)^2 ≤ Real.log n *
+      ∑ r ∈ n.primeFactors, weight n r *
+        ((n.factorization r : ℝ) - 2*(m.factorization r : ℝ))^2 := by
+  rw [logFactorOn nz dv, logFactor n nz, mul_sum, ← sum_sub_distrib]
+  have wp (r : ℕ) (hr : r ∈ n.primeFactors) : 0 ≤ Real.log (r : ℝ) :=
+    Real.log_nonneg (by exact_mod_cast (Nat.prime_of_mem_primeFactors hr).one_lt.le)
+  apply sum_sq_le_sum_mul_sum_of_sq_le_mul
+  · intro r hr
+    exact mul_nonneg (by positivity) (wp r hr)
+  · intro r hr
+    exact mul_nonneg (div_nonneg (wp r hr) (by positivity)) (sq_nonneg _)
+  · intro r hr
+    have pos : 0 < (n.factorization r : ℝ) := by
+      exact_mod_cast (Nat.prime_of_mem_primeFactors hr).factorization_pos_of_dvd nz
+        (Nat.dvd_of_mem_primeFactors hr)
+    unfold weight
+    apply le_of_eq
+    field_simp
+
+
+/-- 🤓 One split simultaneously balances the multiplicities of all columns
+in the weighted mean-square sense. -/
+theorem balanced {n : ℕ} (hn : n.Perfect) (ho : Odd n) :
+    ∃ a b : ℕ, a.Coprime b ∧ a*b = n ∧
+      (Real.log n - 2*Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)))^2 ≤
+        Real.log n * concentration n := by
+  let S := n.primeFactors
+  let f (p : ℕ) := p^n.factorization p
+  let g (p : ℕ) := sigma 1 (f p)
+  have pair : (S : Set ℕ).Pairwise (Function.onFun Nat.Coprime f) := by
+    intro p hp l hl ne
+    have cop := (Nat.coprime_primes (Nat.prime_of_mem_primeFactors hp)
+      (Nat.prime_of_mem_primeFactors hl)).mpr ne
+    exact (cop.pow_left _).pow_right _
+  have nz (i : ℕ) (hi : i ∈ S) : g i ≠ 0 :=
+    (sigma_pos 1 _ (pow_ne_zero _ (Nat.prime_of_mem_primeFactors hi).ne_zero)).ne'
+  have eq : ∏ p ∈ S, f p = n := (Nat.prod_primeFactors_pow_factorization hn.2.ne').symm
+  obtain ⟨X,xs,best⟩ := energy S S (fun r p => (entry n p r : ℝ)) (weight n)
+  have val (Y : Finset ℕ) (ys : Y ⊆ S) (r : ℕ) :
+      (sigma 1 (∏ i ∈ Y, f i)).factorization r = ∑ i ∈ Y, entry n i r := by
+    rw [isMultiplicative_sigma.map_prod f Y (pair.mono ys),
+      Nat.factorization_prod (fun i hi => nz i (ys hi)),Finsupp.finsetSum_apply]
+    rfl
+  let a := ∏ i ∈ X, f i
+  let b := ∏ i ∈ S \ X, f i
+  have ab : a*b = n := ((mul_comm _ _).trans (prod_sdiff xs)).trans eq
+  have cp : a.Coprime b := by
+    unfold a b
+    rw [Nat.coprime_prod_left_iff]
+    intro i hi
+    rw [Nat.coprime_prod_right_iff]
+    intro j hj
+    exact pair (xs hi) (mem_sdiff.mp hj).1 (fun e => (mem_sdiff.mp hj).2 (e ▸ hi))
+  have dv := Nat.dvd_of_pow_dvd (by decide : 1 ≤ 2) (gcd_sq hn ho cp ab)
+  refine ⟨a,b,cp,ab,(gap hn.2.ne' dv).trans ?_⟩
+  have lp : 0 ≤ Real.log (n : ℝ) :=
+    Real.log_nonneg (by exact_mod_cast hn.2)
+  apply mul_le_mul_of_nonneg_left _ lp
+  apply le_trans _ best
+  apply le_of_eq
+  apply sum_congr rfl
+  intro r hr
+  have sa : sigma 1 a ≠ 0 := (sigma_pos 1 a (left_ne_zero_of_mul
+    (ab ▸ hn.2.ne' : a*b ≠ 0))).ne'
+  have sb : sigma 1 b ≠ 0 := (sigma_pos 1 b (right_ne_zero_of_mul
+    (ab ▸ hn.2.ne' : a*b ≠ 0))).ne'
+  rw [Nat.factorization_gcd sa sb, Finsupp.inf_apply]
+  change _ * (_ - 2 * (↑(min ((sigma 1 a).factorization r) ((sigma 1 b).factorization r)) : ℝ))^2 = _
+  unfold a b
+  rw [val X xs, val _ sdiff_subset]
+  have bal : (∑ i ∈ S \ X, entry n i r) + (∑ i ∈ X, entry n i r) = n.factorization r :=
+    (sum_sdiff xs).trans (column hn ho hr)
+  unfold diff
+  dsimp only
+  rw [← Nat.cast_sum, ← Nat.cast_sum, column hn ho hr]
+  congr 1
+  rcases le_total (∑ i ∈ X, entry n i r) (∑ i ∈ S \ X, entry n i r) with h|h
+  · rw [min_eq_left h]
+    ring
+  · rw [min_eq_right h, ← bal]
+    push_cast
+    ring
+
+def loss (n : ℕ) (main : ℕ → ℕ) : ℝ :=
+  ∑ r ∈ n.primeFactors, ((n.factorization r : ℝ) - entry n (main r) r) * Real.log r
+
+theorem loss_le {n : ℕ} (hn : n.Perfect) (ho : Odd n) (main : ℕ → ℕ)
+    (dom : ∀ r ∈ n.primeFactors, ∀ p ∈ n.primeFactors, entry n p r ≤ entry n (main r) r) :
+    loss n main ≤ Real.log n - concentration n := by
+  rw [logFactor n hn.2.ne', concentration, ← sum_sub_distrib]
+  apply sum_le_sum
+  intro r hr
+  have pos : 0 < (n.factorization r : ℝ) := by
+    exact_mod_cast (Nat.prime_of_mem_primeFactors hr).factorization_pos_of_dvd hn.2.ne'
+      (Nat.dvd_of_mem_primeFactors hr)
+  have wp : 0 ≤ Real.log (r : ℝ) := Real.log_nonneg
+    (by exact_mod_cast (Nat.prime_of_mem_primeFactors hr).one_lt.le)
+  have est : (∑ p ∈ n.primeFactors, (entry n p r : ℝ)^2) ≤
+      (entry n (main r) r : ℝ) * n.factorization r := by
+    rw [← column hn ho hr, Nat.cast_sum, mul_sum]
+    apply sum_le_sum
+    intro p hp
+    rw [sq]
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast dom r hr p hp) (by positivity)
+  have bd := mul_le_mul_of_nonneg_left est (div_nonneg wp pos.le)
+  unfold weight
+  rw [show Real.log ↑r / (n.factorization r : ℝ) *
+      (↑(entry n (main r) r) * ↑(n.factorization r)) =
+      ↑(entry n (main r) r) * Real.log ↑r by field_simp] at bd
+  linarith
+
+theorem shared {n : ℕ} (hn : n.Perfect) (ho : Odd n) (main : ℕ → ℕ)
+    (dom : ∀ r ∈ n.primeFactors, ∀ p ∈ n.primeFactors, entry n p r ≤ entry n (main r) r) :
+    ∃ a b : ℕ, a.Coprime b ∧ a*b = n ∧
+      loss n main ≤ 4 * Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)) := by
+  obtain ⟨a,b,c,e,h⟩ := balanced hn ho
+  refine ⟨a,b,c,e,(loss_le hn ho main dom).trans ?_⟩
+  have big : 1 < n := by
+    by_contra! h
+    have : n = 1 := by have := hn.2; omega
+    have hh := (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn
+    rw [this] at hh
+    norm_num [Nat.divisors_one] at hh
+  have lp : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast big)
+  apply le_of_mul_le_mul_left _ lp
+  nlinarith only [h, sq_nonneg (Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)))]
+
+
+/-- Every common divisor of the two products is paid entirely by the
+nonselected suppliers in each column. -/
+theorem split_le {n a b : ℕ} (hn : n.Perfect) (ho : Odd n) (cop : a.Coprime b)
+    (ab : a*b = n) (main : ℕ → ℕ) (mem : ∀ r ∈ n.primeFactors, main r ∈ n.primeFactors) :
+    Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)) ≤ loss n main := by
+  have dv := Nat.dvd_of_pow_dvd (by decide : 1 ≤ 2) (gcd_sq hn ho cop ab)
+  rw [logFactorOn hn.2.ne' dv]
+  apply sum_le_sum
+  intro r hr
+  apply mul_le_mul_of_nonneg_right _ (Real.log_nonneg
+    (by exact_mod_cast (Nat.prime_of_mem_primeFactors hr).one_lt.le))
+  have an := left_ne_zero_of_mul (ab ▸ hn.2.ne' : a*b ≠ 0)
+  have bn := right_ne_zero_of_mul (ab ▸ hn.2.ne' : a*b ≠ 0)
+  have sa := (sigma_pos 1 a an).ne'
+  have sb := (sigma_pos 1 b bn).ne'
+  rw [Nat.factorization_gcd sa sb, Finsupp.inf_apply]
+  have rs : ¬ r ∣ 2 := by
+    intro h
+    have e := (Nat.prime_dvd_prime_iff_eq (Nat.prime_of_mem_primeFactors hr) Nat.prime_two).mp h
+    exact ho.not_two_dvd_nat (e ▸ Nat.dvd_of_mem_primeFactors hr)
+  have bal : (sigma 1 a).factorization r + (sigma 1 b).factorization r = n.factorization r := by
+    rw [← Finsupp.add_apply, ← Nat.factorization_mul sa sb,
+      ← isMultiplicative_sigma.map_mul_of_coprime cop, ab, sigma_one_apply,
+      (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn,
+      Nat.factorization_mul (by decide) hn.2.ne', Finsupp.add_apply,
+      Nat.factorization_eq_zero_of_not_dvd rs, zero_add]
+  let p := main r
+  have pr : p.Prime := Nat.prime_of_mem_primeFactors (mem r hr)
+  have single {x : ℕ} (nx : x ≠ 0) (px : p ∣ x) (eq : n.factorization p = x.factorization p) :
+      entry n p r ≤ (sigma 1 x).factorization r := by
+    unfold entry
+    rw [eq]
+    refine (Nat.factorization_le_iff_dvd (sigma_pos 1 _ (pow_ne_zero _ pr.ne_zero)).ne'
+      (sigma_pos 1 _ nx).ne').mpr ?_ r
+    rw [sigma_eq_prod_primeFactors_sum_range_factorization_pow_mul nx, sigma_one_apply_prime_pow pr]
+    simpa using dvd_prod_of_mem (fun i => ∑ j ∈ range (x.factorization i + 1), i^(j*1))
+      (pr.mem_primeFactors px nx)
+  have pay : entry n p r ≤ (sigma 1 a).factorization r ∨
+      entry n p r ≤ (sigma 1 b).factorization r := by
+    have pn := Nat.dvd_of_mem_primeFactors (mem r hr)
+    rw [← ab] at pn
+    rcases pr.dvd_mul.mp pn with pa|pb
+    · have h : ¬ p ∣ b := fun pb => pr.not_dvd_one
+        (cop.gcd_eq_one ▸ Nat.dvd_gcd pa pb)
+      left
+      apply single an pa
+      rw [← ab, Nat.factorization_mul an bn, Finsupp.add_apply,
+        Nat.factorization_eq_zero_of_not_dvd h, add_zero]
+    · have h : ¬ p ∣ a := fun pa => pr.not_dvd_one
+        (cop.gcd_eq_one ▸ Nat.dvd_gcd pa pb)
+      right
+      apply single bn pb
+      rw [← ab, Nat.factorization_mul an bn, Finsupp.add_apply,
+        Nat.factorization_eq_zero_of_not_dvd h, zero_add]
+  rw [le_sub_iff_add_le]
+  change ((↑(min ((sigma 1 a).factorization r) ((sigma 1 b).factorization r)) : ℝ) +
+    ↑(entry n p r) ≤ _)
+  exact_mod_cast (show min ((sigma 1 a).factorization r) ((sigma 1 b).factorization r)
+      + entry n p r ≤ n.factorization r by omega)
+
+
+
+end OMA.OddBalance
+end
+
 -- Credit: @poprip
 theorem OMA.solution : OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R3.H2 := by
-  refine ⟨?_, fun _ ho hn => OMA.OddLimit.boundedSupport ho hn, ?_⟩
+  refine ⟨?_, ?_, fun _ ho hn => OMA.OddLimit.boundedSupport ho hn, ?_⟩
+  · intro n hn ho
+    have big : 1 < n := by
+      by_contra! h
+      have eq : n = 1 := by have := hn.2; omega
+      have bad := (Nat.perfect_iff_sum_divisors_eq_two_mul hn.2).mp hn
+      rw [eq] at bad
+      norm_num at bad
+    have ne : n.primeFactors.Nonempty :=
+      ⟨n.minFac, (Nat.minFac_prime big.ne').mem_primeFactors (Nat.minFac_dvd n) hn.2.ne'⟩
+    have pick (r : ℕ) := Finset.exists_max_image n.primeFactors
+      (fun p => OMA.OddBalance.entry n p r) ne
+    choose f mem dom using pick
+    exact ⟨f, fun r _ => mem r, fun r _ => dom r,
+      fun _ _ c e => OMA.OddBalance.split_le hn ho c e f (fun r _ => mem r),
+      OMA.OddBalance.shared hn ho f (fun r _ => dom r)⟩
   · intro a b ha hb hc ho hn hs
     exact OMA.OddCut.cut ha hb hc ho hn hs
   · intro a b ha hc ho hn

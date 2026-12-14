@@ -1,6 +1,7 @@
 import FormalConjectures.Wikipedia.PerfectNumbers
 import Mathlib.NumberTheory.Multiplicity
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
 Global necessary conditions for odd perfect numbers.
@@ -13,6 +14,12 @@ Credit: @poprip.
 namespace OMA.R_PerfectNumbers_odd_perfect_number_conjecture_R3
 open ArithmeticFunction Finset
 
+private theorem positive_excess {a : ℕ} (ha : 1 < a) : a < sigma 1 a := by
+  rw [sigma_one_apply, Nat.sum_divisors_eq_sum_properDivisors_add_self]
+  have h1 : 1 ∈ a.properDivisors := Nat.one_mem_properDivisors_iff_one_lt.mpr ha
+  have hp := single_le_sum (f := fun d : ℕ => d) (fun d _ => Nat.zero_le d) h1
+  omega
+
 /-- An exact balance at every odd prime, by lifting the exponent. -/
 def H1 : Prop :=
   ∀ n : ℕ, n.Perfect → ∀ r : ℕ, r.Prime → Odd r →
@@ -23,8 +30,20 @@ def H1 : Prop :=
         (p-1).factorization r else 0
 
 /-- Exact transfers, size by support, and a deficit bound for recursive coprime splits.
+For each prime, discard the largest contribution to its exponent. The remaining
+logarithmic weight bounds every shared divisor-sum gcd from above on the log scale.
+One split attains at least a quarter of that weight.
 The final block is prime exactly when the current deficit divides the divisor sum. -/
 def H2 : Prop :=
+  (∀ n : ℕ, n.Perfect → Odd n →
+    let e := fun p r : ℕ => (sigma 1 (p ^ n.factorization p)).factorization r
+    ∃ f : ℕ → ℕ, (∀ r ∈ n.primeFactors, f r ∈ n.primeFactors) ∧
+      (∀ r ∈ n.primeFactors, ∀ p ∈ n.primeFactors, e p r ≤ e (f r) r) ∧
+      let F := ∑ r ∈ n.primeFactors, ((n.factorization r : ℝ) - e (f r) r) * Real.log r
+      (∀ a b : ℕ, a.Coprime b → a*b = n →
+        Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)) ≤ F) ∧
+      ∃ a b : ℕ, a.Coprime b ∧ a*b = n ∧
+        F ≤ 4 * Real.log (Nat.gcd (sigma 1 a) (sigma 1 b))) ∧
   (∀ a b : ℕ, 1 < a → 1 < b → a.Coprime b → Odd (a*b) → Nat.Perfect (a*b) →
     Odd (sigma 1 a) →
     let A := Nat.gcd (sigma 1 a) b
@@ -61,6 +80,14 @@ def H4 : Prop :=
         let d := orderOf (p : ZMod r)
         if d ∣ L then (p^d - 1).factorization r + (L / d).factorization r -
           (p-1).factorization r else 0) →
+    (let e := fun p r : ℕ => (sigma 1 (p ^ n.factorization p)).factorization r
+    ∃ f : ℕ → ℕ, (∀ r ∈ n.primeFactors, f r ∈ n.primeFactors) ∧
+      (∀ r ∈ n.primeFactors, ∀ p ∈ n.primeFactors, e p r ≤ e (f r) r) ∧
+      let F := ∑ r ∈ n.primeFactors, ((n.factorization r : ℝ) - e (f r) r) * Real.log r
+      (∀ a b : ℕ, a.Coprime b → a*b = n →
+        Real.log (Nat.gcd (sigma 1 a) (sigma 1 b)) ≤ F) ∧
+      ∃ a b : ℕ, a.Coprime b ∧ a*b = n ∧
+        F ≤ 4 * Real.log (Nat.gcd (sigma 1 a) (sigma 1 b))) →
     n ≤ (8*(n.primeFactors.card+1))^(2^(2*n.primeFactors.card)) →
     (∀ a b : ℕ, n = a*b → 1 < a → a.Coprime b →
     let K : ℕ := (8*(b.primeFactors.card+1))^(2^(2*b.primeFactors.card))
@@ -83,12 +110,6 @@ def H4 : Prop :=
       (1 < b → Odd (sigma 1 a) → 1 < B ∧ B+2 ≤ A ∧ A < 2*B ∧
         (A-B) * P < A * a.primeFactors.card)) → False
 
-private theorem positive_excess {a : ℕ} (ha : 1 < a) : a < sigma 1 a := by
-  rw [sigma_one_apply, Nat.sum_divisors_eq_sum_properDivisors_add_self]
-  have h1 : 1 ∈ a.properDivisors := Nat.one_mem_properDivisors_iff_one_lt.mpr ha
-  have hp := single_le_sum (f := fun d : ℕ => d) (fun d _ => Nat.zero_le d) h1
-  omega
-
 theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_number_conjecture := by
   intro balance cut tail exclude n hn
   by_contra heven
@@ -106,8 +127,8 @@ theorem main : H1 → H2 → H3 → H4 → type_of% @PerfectNumbers.odd_perfect_
     rw [hs]
     have := Nat.odd_iff.mp ho
     omega
-  obtain ⟨cut, size, recurse⟩ := cut
-  apply exclude n gt ho h4 (balance n hn) (size n ho hn)
+  obtain ⟨shared, cut, size, recurse⟩ := cut
+  apply exclude n gt ho h4 (balance n hn) (shared n hn ho) (size n ho hn)
   · intro a b hab ha hc
     subst n
     exact recurse a b ha hc ho hn
